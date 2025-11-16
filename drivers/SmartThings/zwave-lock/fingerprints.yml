@@ -49,6 +49,12 @@ zwaveManufacturer:
     productType: 0x0003
     productId: 0x0642
     deviceProfileName: base-lock
+  - id: "KwikSet/913/1"
+    deviceLabel: KwikSet Door Lock
+    manufacturerId: 0x0090
+    productType: 0x0003
+    productId: 0x0845
+    deviceProfileName: base-lock
   - id: "KwikSet/888"
     deviceLabel: KwikSet Door Lock
     manufacturerId: 0x0090
