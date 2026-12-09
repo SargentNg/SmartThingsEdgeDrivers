@@ -1,22 +1,16 @@
--- Copyright 2022 SmartThings
---
--- Licensed under the Apache License, Version 2.0 (the "License");
--- you may not use this file except in compliance with the License.
--- You may obtain a copy of the License at
---
---     http://www.apache.org/licenses/LICENSE-2.0
---
--- Unless required by applicable law or agreed to in writing, software
--- distributed under the License is distributed on an "AS IS" BASIS,
--- WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
--- See the License for the specific language governing permissions and
--- limitations under the License.
+-- Copyright 2022 SmartThings, Inc.
+-- Licensed under the Apache License, Version 2.0
+
 
 local test = require "integration_test"
 local capabilities = require "st.capabilities"
 local t_utils = require "integration_test.utils"
 local json = require "st.json"
 local clusters = require "st.matter.clusters"
+local version = require "version"
+if version.api < 11 then
+  clusters.DoorLock = require "DoorLock"
+end
 local DoorLock = clusters.DoorLock
 local im = require "st.matter.interaction_model"
 local types = DoorLock.types
@@ -55,9 +49,7 @@ local function test_init()
   test.socket.device_lifecycle:__queue_receive({ mock_device.id, "init" })
   local subscribe_request = DoorLock.attributes.LockState:subscribe(mock_device)
   subscribe_request:merge(clusters.PowerSource.attributes.BatPercentRemaining:subscribe(mock_device))
-  subscribe_request:merge(DoorLock.events.LockUserChange:subscribe(mock_device))
   subscribe_request:merge(DoorLock.events.LockOperation:subscribe(mock_device))
-  subscribe_request:merge(DoorLock.events.DoorLockAlarm:subscribe(mock_device))
   test.socket["matter"]:__expect_send({mock_device.id, subscribe_request})
   test.socket.device_lifecycle:__queue_receive({ mock_device.id, "doConfigure" })
   mock_device:expect_metadata_update({ profile = "base-lock-nobattery" })
@@ -76,7 +68,7 @@ local expect_reload_all_codes_messages = function(dev)
   )
   test.timer.__create_and_queue_test_time_advance_timer(5, "oneshot")
   test.mock_time.advance_time(5)
-  local credential = types.DlCredential({credential_type = types.DlCredentialType.PIN, credential_index = 1})
+  local credential = types.CredentialStruct({credential_type = types.CredentialTypeEnum.PIN, credential_index = 1})
   test.socket.capability:__expect_send(
     dev:generate_test_message(
       "main", capabilities.lockCodes.scanCodes("Scanning")
@@ -114,9 +106,9 @@ local expect_reload_all_codes_messages = function(dev)
       )
     )
   )
-  local credential1 = types.DlCredential(
+  local credential1 = types.CredentialStruct(
                       {
-    credential_type = DoorLock.types.DlCredentialType.PIN,
+    credential_type = DoorLock.types.CredentialTypeEnum.PIN,
     credential_index = next_credential_index,
   })
   test.socket.matter:__expect_send(
@@ -179,9 +171,9 @@ local function init_code_slot(slot_number, name, device)
     }
   )
 
-  local credential = DoorLock.types.DlCredential(
+  local credential = DoorLock.types.CredentialStruct(
     {
-      credential_type = DoorLock.types.DlCredentialType.PIN,
+      credential_type = DoorLock.types.CredentialTypeEnum.PIN,
       credential_index = slot_number,
     }
   )
@@ -190,12 +182,12 @@ local function init_code_slot(slot_number, name, device)
       device.id,
       DoorLock.server.commands.SetCredential(
         mock_device, 10, -- endpoint
-        DoorLock.types.DlDataOperationType.ADD, -- operation_type
+        DoorLock.types.DataOperationTypeEnum.ADD, -- operation_type
         credential, -- credential
         "1234", -- credential_data
         nil, -- user_index
-        DoorLock.types.DlUserStatus.OCCUPIED_ENABLED, -- user_status
-        DoorLock.types.DlUserType.UNRESTRICTED_USER -- user_type
+        DoorLock.types.UserStatusEnum.OCCUPIED_ENABLED, -- user_status
+        DoorLock.types.UserTypeEnum.UNRESTRICTED_USER -- user_type
       ),
     }
   )
@@ -233,7 +225,10 @@ test.register_coroutine_test(
     req:merge(DoorLock.attributes.NumberOfPINUsersSupported:read(mock_device, 10))
     test.socket.matter:__expect_send({mock_device.id, req})
     expect_reload_all_codes_messages(mock_device)
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -246,7 +241,10 @@ test.register_coroutine_test(
         )
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_message_test(
@@ -267,6 +265,9 @@ test.register_message_test(
         capabilities.lockCodes.minCodeLength(4, {visibility = {displayed = false}})
       ),
     },
+  },
+  {
+     min_api_version = 15
   }
 )
 
@@ -288,6 +289,9 @@ test.register_message_test(
         capabilities.lockCodes.maxCodeLength(4, {visibility = {displayed = false}})
       ),
     },
+  },
+  {
+     min_api_version = 15
   }
 )
 
@@ -309,6 +313,9 @@ test.register_message_test(
         capabilities.lockCodes.maxCodes(16, {visibility = {displayed = false}})
       ),
     },
+  },
+  {
+     min_api_version = 15
   }
 )
 
@@ -328,6 +335,9 @@ test.register_message_test(
         ),
       },
     }
+  },
+  {
+     min_api_version = 15
   }
 )
 
@@ -350,6 +360,9 @@ test.register_message_test(
         ),
       },
     }
+  },
+  {
+     min_api_version = 15
   }
 )
 
@@ -362,7 +375,10 @@ test.register_coroutine_test(
       }
     )
     expect_reload_all_codes_messages(mock_device)
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -373,7 +389,7 @@ test.register_coroutine_test(
         {capability = capabilities.lockCodes.ID, command = "requestCode", args = {1}},
       }
     )
-    local credential = {credential_type = types.DlCredentialType.PIN, credential_index = 1}
+    local credential = {credential_type = types.CredentialTypeEnum.PIN, credential_index = 1}
     test.socket.matter:__expect_send(
       {mock_device.id, DoorLock.server.commands.GetCredentialStatus(mock_device, 10, credential)}
     )
@@ -404,7 +420,10 @@ test.register_coroutine_test(
         )
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -415,7 +434,7 @@ test.register_coroutine_test(
         {capability = capabilities.lockCodes.ID, command = "requestCode", args = {1}},
       }
     )
-    local credential = {credential_type = types.DlCredentialType.PIN, credential_index = 1}
+    local credential = {credential_type = types.CredentialTypeEnum.PIN, credential_index = 1}
     test.socket.matter:__expect_send(
       {mock_device.id, DoorLock.server.commands.GetCredentialStatus(mock_device, 10, credential)}
     )
@@ -439,7 +458,10 @@ test.register_coroutine_test(
           .codeChanged("1 unset", {data = {codeName = "Code 1"}, state_change = true})
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -469,7 +491,7 @@ test.register_coroutine_test(
     )
     test.timer.__create_and_queue_test_time_advance_timer(5, "oneshot")
     test.mock_time.advance_time(5)
-    local credential = types.DlCredential({credential_type = types.DlCredentialType.PIN, credential_index = 1})
+    local credential = types.CredentialStruct({credential_type = types.CredentialTypeEnum.PIN, credential_index = 1})
     test.socket.capability:__expect_send(
       mock_device:generate_test_message(
         "main", capabilities.lockCodes.scanCodes("Scanning")
@@ -498,7 +520,7 @@ test.register_coroutine_test(
           .codeChanged("1 unset", {data = {codeName = "Code 1"}, state_change = true})
       )
     )
-    credential = types.DlCredential({credential_type = types.DlCredentialType.PIN, credential_index = 2})
+    credential = types.CredentialStruct({credential_type = types.CredentialTypeEnum.PIN, credential_index = 2})
     test.socket.matter:__expect_send(
       {mock_device.id, DoorLock.server.commands.GetCredentialStatus(mock_device, 10, credential)}
     )
@@ -542,7 +564,10 @@ test.register_coroutine_test(
         )
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -564,7 +589,7 @@ test.register_coroutine_test(
       DoorLock.server.commands.ClearCredential(
         mock_device,
         10,
-        {credential_type = types.DlCredentialType.PIN, credential_index = 1}
+        {credential_type = types.CredentialTypeEnum.PIN, credential_index = 1}
       )
     })
 
@@ -588,7 +613,10 @@ test.register_coroutine_test(
           capabilities.lockCodes.lockCodes(json.encode({}), {visibility = {displayed = false}})
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -609,14 +637,14 @@ test.register_coroutine_test(
         mock_device.id,
         DoorLock.server.commands.SetCredential(
           mock_device, 10, -- endpoint
-          DoorLock.types.DlDataOperationType.ADD, -- operation_type
-          DoorLock.types.DlCredential(
-            {credential_type = DoorLock.types.DlCredentialType.PIN, credential_index = code_slot}
+          DoorLock.types.DataOperationTypeEnum.ADD, -- operation_type
+          DoorLock.types.CredentialStruct(
+            {credential_type = DoorLock.types.CredentialTypeEnum.PIN, credential_index = code_slot}
           ), -- credential
           "1234", -- credential_data
           nil, -- user_index
-          DoorLock.types.DlUserStatus.OCCUPIED_ENABLED, -- user_status
-          DoorLock.types.DlUserType.UNRESTRICTED_USER -- user_type
+          DoorLock.types.UserStatusEnum.OCCUPIED_ENABLED, -- user_status
+          DoorLock.types.UserTypeEnum.UNRESTRICTED_USER -- user_type
         ),
       }
     )
@@ -645,7 +673,10 @@ test.register_coroutine_test(
           .lockCodes(json.encode({["1"] = "test"}), {visibility = {displayed = false}})
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -677,7 +708,10 @@ test.register_coroutine_test(
           .lockCodes(json.encode({["1"] = "foo"}), {visibility = {displayed = false}})
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 test.register_coroutine_test(
   "Setting a user code name via setCode should be handled", function()
@@ -708,7 +742,10 @@ test.register_coroutine_test(
           .lockCodes(json.encode({["1"] = "foo"}), {visibility = {displayed = false}})
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_message_test(
@@ -721,9 +758,9 @@ test.register_message_test(
         DoorLock.server.events.LockUserChange:build_test_event_report(
           mock_device, 10, -- endpoint
           {
-            lock_data_type = types.DlLockDataType.PIN,
-            data_operation_type = types.DlDataOperationType.ADD,
-            operation_source = types.DlOperationSource.KEYPAD,
+            lock_data_type = types.LockDataTypeEnum.PIN,
+            data_operation_type = types.DataOperationTypeEnum.ADD,
+            operation_source = types.OperationSourceEnum.KEYPAD,
             user_index = 0x1,
             data_index = 0x1, -- corresponds to credential_index on the user due to a cred being added
           }
@@ -747,6 +784,9 @@ test.register_message_test(
         )
       ),
     },
+  },
+  {
+     min_api_version = 15
   }
 )
 
@@ -766,9 +806,9 @@ test.register_coroutine_test(
         DoorLock.server.events.LockUserChange:build_test_event_report(
           mock_device, 10, -- endpoint
           {
-            lock_data_type = types.DlLockDataType.PIN,
-            data_operation_type = types.DlDataOperationType.CLEAR,
-            operation_source = types.DlOperationSource.KEYPAD,
+            lock_data_type = types.LockDataTypeEnum.PIN,
+            data_operation_type = types.DataOperationTypeEnum.CLEAR,
+            operation_source = types.OperationSourceEnum.KEYPAD,
             user_index = 0x1,
             data_index = 0x1, -- corresponds to credential_index
           }
@@ -787,7 +827,10 @@ test.register_coroutine_test(
           capabilities.lockCodes.lockCodes(json.encode({}), {visibility = {displayed = false}})
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -826,9 +869,9 @@ test.register_coroutine_test(
         DoorLock.server.events.LockUserChange:build_test_event_report(
           mock_device, 10, -- endpoint
           {
-            lock_data_type = types.DlLockDataType.USER_INDEX,
-            data_operation_type = types.DlDataOperationType.CLEAR,
-            operation_source = types.DlOperationSource.KEYPAD,
+            lock_data_type = types.LockDataTypeEnum.USER_INDEX,
+            data_operation_type = types.DataOperationTypeEnum.CLEAR,
+            operation_source = types.OperationSourceEnum.KEYPAD,
             user_index = 0xFFFE,
           }
         ),
@@ -863,7 +906,76 @@ test.register_coroutine_test(
       )
     )
     test.wait_for_events()
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
+local enabled_optional_component_capability_pairs = {{
+  "main",
+  {
+    capabilities.lockUsers.ID,
+    capabilities.lockCredentials.ID,
+    capabilities.battery.ID,
+  }
+}}
+
+test.register_coroutine_test(
+  "Lock codes stored during migration",
+  function()
+    init_code_slot(1, "Code 1", mock_device)
+    test.socket.capability:__expect_send(
+      mock_device:generate_test_message(
+        "main", capabilities.lockCodes.lockCodes(
+          json.encode({["1"] = "Code 1"}), {visibility = {displayed = false}}
+        )
+      )
+    )
+    test.wait_for_events()
+    init_code_slot(2, "Code 2", mock_device)
+    test.socket.capability:__expect_send(
+      mock_device:generate_test_message(
+        "main", capabilities.lockCodes.lockCodes(
+          json.encode({["1"] = "Code 1", ["2"] = "Code 2"}), {visibility = {displayed = false}}
+        )
+      )
+    )
+    test.wait_for_events()
+    init_code_slot(3, "Code 3", mock_device)
+    test.socket.capability:__expect_send(
+      mock_device:generate_test_message(
+        "main", capabilities.lockCodes.lockCodes(
+          json.encode({["1"] = "Code 1", ["2"] = "Code 2", ["3"] = "Code 3"}),
+            {visibility = {displayed = false}}
+        )
+      )
+    )
+    test.wait_for_events()
+    test.socket.capability:__queue_receive(
+      {
+        mock_device.id,
+        {
+          capability = capabilities.lockCodes.ID,
+          command = "migrate",
+          args = {}
+        },
+      }
+    )
+    test.socket.capability:__expect_send(
+      mock_device:generate_test_message("main", capabilities.lockCodes.migrated(true))
+    )
+    test.socket.capability:__expect_send(
+      mock_device:generate_test_message("main", capabilities.lock.supportedLockValues({"locked", "unlocked", "not fully locked"}, {visibility = {displayed = false}}))
+    )
+    test.socket.capability:__expect_send(
+      mock_device:generate_test_message("main", capabilities.lock.supportedLockCommands({"lock", "unlock"}, {visibility = {displayed = false}}))
+    )
+    mock_device:expect_metadata_update({ profile = "lock-modular", optional_component_capabilities = enabled_optional_component_capability_pairs })
+
+  end,
+  {
+    min_api_version = 15
+  }
+)
 test.run_registered_tests()

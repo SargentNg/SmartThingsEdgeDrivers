@@ -102,7 +102,10 @@ test.register_coroutine_test(
         "main", capabilities.battery.battery(math.floor(150 / 2.0 + 0.5))
       )
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 test.register_coroutine_test(
   "Battery charge state  must reported properly",
@@ -157,7 +160,10 @@ test.register_coroutine_test(
       mock_device:generate_test_message(
         "main", capabilities.chargingState.chargingState.error())
     )
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -171,7 +177,10 @@ test.register_coroutine_test(
     })
     test.socket.capability:__expect_send(mock_device:generate_test_message("main",
       capabilities.powerMeter.power({ value = 30.0, unit = "W" })))
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -185,7 +194,10 @@ test.register_coroutine_test(
     })
     test.socket.capability:__expect_send(mock_device:generate_test_message("main",
       capabilities.powerMeter.power({ value = 30.0, unit = "W" })))
-  end
+  end,
+  {
+     min_api_version = 15
+  }
 )
 
 test.register_coroutine_test(
@@ -257,7 +269,7 @@ test.register_coroutine_test(
       mock_device:generate_test_message("importedEnergy",
         capabilities.powerConsumptionReport.powerConsumption({
           energy = 200,
-          deltaEnergy = 0.0,
+          deltaEnergy = 100,
           start = "1970-01-01T00:15:01Z",
           ["end"] = "1970-01-01T00:48:20Z"
         }))
@@ -266,20 +278,20 @@ test.register_coroutine_test(
     test.socket.matter:__queue_receive({ mock_device.id, clusters.ElectricalEnergyMeasurement.attributes
         .CumulativeEnergyExported:build_test_report_data(mock_device,
       BATTERY_STORAGE_EP,
-      clusters.ElectricalEnergyMeasurement.types.EnergyMeasurementStruct({ energy = 400000, start_timestamp = 0, end_timestamp = 0, start_systime = 0, end_systime = 0, apparent_energy = 0, reactive_energy = 0 })) }) --400Wh
+      clusters.ElectricalEnergyMeasurement.types.EnergyMeasurementStruct({ energy = 500000, start_timestamp = 0, end_timestamp = 0, start_systime = 0, end_systime = 0, apparent_energy = 0, reactive_energy = 0 })) }) --500Wh
 
     test.socket.capability:__expect_send(
       mock_device:generate_test_message("exportedEnergy",
       capabilities.energyMeter.energy({
-        value = 400, unit = "Wh"
+        value = 500, unit = "Wh"
       }))
     )
 
     test.socket.capability:__expect_send(
       mock_device:generate_test_message("exportedEnergy",
         capabilities.powerConsumptionReport.powerConsumption({
-          energy = 400,
-          deltaEnergy = 0.0,
+          energy = 500,
+          deltaEnergy = 100,
           start = "1970-01-01T00:15:01Z",
           ["end"] = "1970-01-01T00:48:20Z"
         }))
@@ -288,7 +300,8 @@ test.register_coroutine_test(
   {
     test_init = function()
       test_init()
-    end
+    end,
+    min_api_version = 15
   }
 )
 

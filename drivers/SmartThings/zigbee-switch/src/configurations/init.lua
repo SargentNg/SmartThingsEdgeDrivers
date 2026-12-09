@@ -84,7 +84,7 @@ configurations.handle_reporting_config_response = function(driver, device, zb_me
   end
 end
 
-configurations.power_reconfig_wrapper = function(orig_function)
+configurations.reconfig_wrapper = function(orig_function)
   local new_init = function(driver, device)
     local config_version = device:get_field(CONFIGURATION_VERSION_KEY)
     if config_version == nil or config_version < driver.current_config_version then
@@ -92,33 +92,56 @@ configurations.power_reconfig_wrapper = function(orig_function)
         driver._reconfig_timer = driver:call_with_delay(5*60, configurations.check_and_reconfig_devices, "reconfig_power_devices")
       end
     end
+
+    local capabilities = require "st.capabilities"
+    for id, _ in pairs(device.profile.components) do
+      if device:supports_capability(capabilities.colorTemperature, id) and
+       device:get_latest_state(id, capabilities.colorTemperature.ID, capabilities.colorTemperature.colorTemperatureRange.NAME) == nil then
+        local clusters = require "st.zigbee.zcl.clusters"
+        driver:call_with_delay(5*60, function()
+          device:send_to_component(id, clusters.ColorControl.attributes.ColorTempPhysicalMinMireds:read(device))
+          device:send_to_component(id, clusters.ColorControl.attributes.ColorTempPhysicalMaxMireds:read(device))
+        end)
+      end
+    end
     orig_function(driver, device)
   end
   return new_init
 end
 
-configurations.get_device_configuration = function(zigbee_device)
+local function get_device_entry(zigbee_device)
   local devices = require "configurations.devices"
   for _, device in pairs(devices) do
     for _, fingerprint in pairs(device.FINGERPRINTS) do
       if zigbee_device:get_manufacturer() == fingerprint.mfr and zigbee_device:get_model() == fingerprint.model then
-        return device.CONFIGURATION
+        return device
       end
     end
   end
   return nil
 end
 
+configurations.get_device_configuration = function(zigbee_device)
+  local device = get_device_entry(zigbee_device)
+  return device and device.CONFIGURATION
+end
+
 configurations.get_ias_zone_config_method = function(zigbee_device)
-  local devices = require "configurations.devices"
-  for _, device in pairs(devices) do
-    for _, fingerprint in pairs(device.FINGERPRINTS) do
-      if zigbee_device:get_manufacturer() == fingerprint.mfr and zigbee_device:get_model() == fingerprint.model then
-        return device.IAS_ZONE_CONFIG_METHOD
-      end
+  local device = get_device_entry(zigbee_device)
+  return device and device.IAS_ZONE_CONFIG_METHOD
+end
+
+configurations.set_metering_fields = function(zigbee_device)
+  local device = get_device_entry(zigbee_device)
+  if device == nil then return end
+  for key, value in pairs(device.METERING_FIELDS or {}) do
+    zigbee_device:set_field(key, value, {persist = true})
+  end
+  for key, value in pairs(device.METERING_FIELDS_IF_UNSET or {}) do
+    if zigbee_device:get_field(key) == nil then
+      zigbee_device:set_field(key, value, {persist = true})
     end
   end
-  return nil
 end
 
 return configurations

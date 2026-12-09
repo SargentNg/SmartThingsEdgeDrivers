@@ -4,11 +4,29 @@ local Consts = require "consts"
 local Fields = require "fields"
 local HueColorUtils = require "utils.cie_utils"
 local grouped_utils = require "utils.grouped_utils"
+local attribute_emitters = require "handlers.attribute_emitters"
 local utils = require "utils"
 
 
 ---@class GroupedLightCommandHandlers
 local GroupedLightCommandHandlers = {}
+
+--- Log the error from a failed request, and any errors the bridge returned in its response.
+---@param resp table?
+---@param err string?
+---@param action_desc string
+local function log_response_errors(resp, err, action_desc)
+  if err ~= nil then
+    log.error_with({ hub_logs = true }, "Error performing " .. action_desc .. ": " .. err)
+  end
+
+  if resp and resp.errors and #resp.errors > 0 then
+    for _, error in ipairs(resp.errors) do
+      log.error_with({ hub_logs = true },
+        "Error returned in Hue response for " .. action_desc .. ": " .. tostring(error.description))
+    end
+  end
+end
 
 ---@param driver HueDriver
 ---@param bridge_device HueBridgeDevice
@@ -32,15 +50,7 @@ local function do_switch_action(driver, bridge_device, group, args)
   end
 
   local resp, err = hue_api:set_grouped_light_on_state(grouped_light_id, on)
-  if not resp or (resp.errors and #resp.errors == 0) then
-    if err ~= nil then
-      log.error_with({ hub_logs = true }, "Error performing on/off action: " .. err)
-    elseif resp and #resp.errors > 0 then
-      for _, error in ipairs(resp.errors) do
-        log.error_with({ hub_logs = true }, "Error returned in Hue response: " .. error.description)
-      end
-    end
-  end
+  log_response_errors(resp, err, "on/off action")
 end
 
 ---@param driver HueDriver
@@ -64,29 +74,22 @@ local function do_switch_level_action(driver, bridge_device, group, args)
     return
   end
 
-  -- An individual command checks the state of the device before doing this.
-  -- It is probably not worth iterating through all the devices to check their state.
-  local resp, err = hue_api:set_grouped_light_on_state(grouped_light_id, true)
-  if not resp or (resp.errors and #resp.errors == 0) then
-    if err ~= nil then
-      log.error_with({ hub_logs = true }, "Error performing on/off action: " .. err)
-    elseif resp and #resp.errors > 0 then
-      for _, error in ipairs(resp.errors) do
-        log.error_with({ hub_logs = true }, "Error returned in Hue response: " .. error.description)
-      end
+  -- Only turn the group on first if one of its lights is off. A light whose state hasn't been
+  -- reported yet counts as off: setting the brightness of a light that is off doesn't turn it on.
+  local any_off = false
+  for _, device in ipairs(group.devices or {}) do
+    if device:get_field(Fields.SWITCH_STATE) ~= "on" then
+      any_off = true
+      break
     end
+  end
+  if any_off then
+    local resp, err = hue_api:set_grouped_light_on_state(grouped_light_id, true)
+    log_response_errors(resp, err, "on/off action")
   end
 
   local resp, err = hue_api:set_grouped_light_level(grouped_light_id, level)
-  if not resp or (resp.errors and #resp.errors == 0) then
-    if err ~= nil then
-      log.error_with({ hub_logs = true }, "Error performing switch level action: " .. err)
-    elseif resp and #resp.errors > 0 then
-      for _, error in ipairs(resp.errors) do
-        log.error_with({ hub_logs = true }, "Error returned in Hue response: " .. error.description)
-      end
-    end
-  end
+  log_response_errors(resp, err, "switch level action")
 end
 
 
@@ -94,7 +97,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 local function do_color_action(driver, bridge_device, group, args, aux)
   local hue, sat = (args.args.color.hue / 100), (args.args.color.saturation / 100)
   if hue == 1 then -- 0 and 360 degrees are equivalent in HSV, but not in our conversion function
@@ -120,22 +123,14 @@ local function do_color_action(driver, bridge_device, group, args, aux)
   local xy = HueColorUtils.safe_rgb_to_xy(red, green, blue, aux[Fields.GAMUT])
 
   local resp, err = hue_api:set_grouped_light_color_xy(grouped_light_id, xy)
-  if not resp or (resp.errors and #resp.errors == 0) then
-    if err ~= nil then
-      log.error_with({ hub_logs = true }, "Error performing color action: " .. err)
-    elseif resp and #resp.errors > 0 then
-      for _, error in ipairs(resp.errors) do
-        log.error_with({ hub_logs = true }, "Error returned in Hue response: " .. error.description)
-      end
-    end
-  end
+  log_response_errors(resp, err, "color action")
 end
 
 ---@param driver HueDriver
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 local function do_setHue_action(driver, bridge_device, group, args, aux)
   local currentSaturation = aux[Fields.COLOR_SATURATION] or 0
   args.args.color = {
@@ -149,7 +144,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 local function do_setSaturation_action(driver, bridge_device, group, args, aux)
   local currentHue = aux[Fields.COLOR_HUE] or 0
   args.args.color = {
@@ -163,7 +158,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 local function do_color_temp_action(driver, bridge_device, group, args, aux)
   local kelvin = args.args.temperature
 
@@ -185,17 +180,13 @@ local function do_color_temp_action(driver, bridge_device, group, args, aux)
   local clamped_kelvin = st_utils.clamp_value(kelvin, min, Consts.MAX_TEMP_KELVIN)
   local mirek = math.floor(utils.kelvin_to_mirek(clamped_kelvin))
 
+  for _, device in ipairs(group.devices) do
+    attribute_emitters.emit_color_temp_when_mirek_unchanged(device, clamped_kelvin, mirek)
+  end
+
   local resp, err = hue_api:set_grouped_light_color_temp(grouped_light_id, mirek)
 
-  if not resp or (resp.errors and #resp.errors == 0) then
-    if err ~= nil then
-      log.error_with({ hub_logs = true }, "Error performing color temp action: " .. err)
-    elseif resp and #resp.errors > 0 then
-      for _, error in ipairs(resp.errors) do
-        log.error_with({ hub_logs = true }, "Error returned in Hue response: " .. error.description)
-      end
-    end
-  end
+  log_response_errors(resp, err, "color temp action")
   grouped_utils.set_field_on_group_devices(group, Fields.COLOR_TEMP_SETPOINT, clamped_kelvin);
 end
 
@@ -203,7 +194,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 function GroupedLightCommandHandlers.switch_on_handler(driver, bridge_device, group, args, aux)
   do_switch_action(driver, bridge_device, group, args)
 end
@@ -212,7 +203,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 function GroupedLightCommandHandlers.switch_off_handler(driver, bridge_device, group, args, aux)
   do_switch_action(driver, bridge_device, group, args)
 end
@@ -221,7 +212,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 function GroupedLightCommandHandlers.switch_level_handler(driver, bridge_device, group, args, aux)
   do_switch_level_action(driver, bridge_device, group, args)
 end
@@ -230,7 +221,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 function GroupedLightCommandHandlers.set_color_handler(driver, bridge_device, group, args, aux)
   do_color_action(driver, bridge_device, group, args, aux)
 end
@@ -239,7 +230,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 function GroupedLightCommandHandlers.set_hue_handler(driver, bridge_device, group, args, aux)
   do_setHue_action(driver, bridge_device, group, args, aux)
 end
@@ -248,7 +239,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 function GroupedLightCommandHandlers.set_saturation_handler(driver, bridge_device, group, args, aux)
   do_setSaturation_action(driver, bridge_device, group, args, aux)
 end
@@ -257,7 +248,7 @@ end
 ---@param bridge_device HueBridgeDevice
 ---@param group table
 ---@param args table
----@param aux table auxilary data needed for the command that the devices all had in common
+---@param aux table auxiliary data needed for the command that the devices all had in common
 function GroupedLightCommandHandlers.set_color_temp_handler(driver, bridge_device, group, args, aux)
   do_color_temp_action(driver, bridge_device, group, args, aux)
 end

@@ -132,7 +132,7 @@ function PhilipsHueApi.new_bridge_manager(base_url, api_key, socket_builder)
     true
   ))
   local control_tx, control_rx = channel.new()
-  control_rx:settimeout(30)
+  control_rx:settimeout(45)
   local self = setmetatable(
     {
       headers = { [APPLICATION_KEY_HEADER] = api_key or "" },
@@ -217,7 +217,7 @@ end
 ---@return ...
 local function do_get(instance, path)
   local reply_tx, reply_rx = channel.new()
-  reply_rx:settimeout(10)
+  reply_rx:settimeout(45)
   local msg = ControlMessageBuilders.Get(path, reply_tx);
   try_send(instance, msg)
   local recv, err = reply_rx:receive()
@@ -236,7 +236,7 @@ end
 ---@return ...
 local function do_put(instance, path, payload)
   local reply_tx, reply_rx = channel.new()
-  reply_rx:settimeout(10)
+  reply_rx:settimeout(45)
   local msg = ControlMessageBuilders.Put(path, payload, reply_tx);
   try_send(instance, msg)
   local recv, err = reply_rx:receive()
@@ -255,7 +255,7 @@ end
 ---@return ...
 function PhilipsHueApi.get_bridge_info(bridge_ip, socket_builder)
   local tx, rx = channel.new()
-  rx:settimeout(10)
+  rx:settimeout(45)
   cosock.spawn(
     function()
       tx:send(table.pack(process_rest_response(RestClient.one_shot_get("https://" .. bridge_ip .. "/api/config", nil,
@@ -278,7 +278,7 @@ end
 ---@return ...
 function PhilipsHueApi.request_api_key(bridge_ip, socket_builder)
   local tx, rx = channel.new()
-  rx:settimeout(10)
+  rx:settimeout(45)
   cosock.spawn(
     function()
       local body = json.encode { devicetype = "smartthings_edge_driver#" .. bridge_ip, generateclientkey = true }
@@ -504,6 +504,54 @@ function PhilipsHueApi:set_light_color_temp_by_device_type(id, mirek, device_typ
   else
     return nil,
         string.format("Expected number for color temp mirek, received %s", st_utils.stringify_table(mirek, nil, false))
+  end
+end
+
+---@param id string
+---@param brightness_delta number absolute brightness percentage delta
+---@param action "up"|"down"
+---@return { errors: table[], [string]: any }? response json payload in response to the request, nil on error
+---@return string? err error, nil on successful HTTP request but the response may indicate a problem with the request itself.
+function PhilipsHueApi:set_light_level_delta(id, brightness_delta, action)
+  return self:set_light_level_delta_by_device_type(id, brightness_delta, action, HueDeviceTypes.LIGHT)
+end
+
+function PhilipsHueApi:set_grouped_light_level_delta(id, brightness_delta, action)
+  return self:set_light_level_delta_by_device_type(id, brightness_delta, action, GROUPED_LIGHT)
+end
+
+function PhilipsHueApi:set_light_level_delta_by_device_type(id, brightness_delta, action, device_type)
+  if type(brightness_delta) == "number" then
+    local url = string.format("/clip/v2/resource/%s/%s", device_type, id)
+    local payload = json.encode { dimming_delta = { action = action, brightness_delta = brightness_delta } }
+    return do_put(self, url, payload)
+  else
+    return nil,
+        string.format("Expected number for brightness delta, received %s", st_utils.stringify_table(brightness_delta, nil, false))
+  end
+end
+
+---@param id string
+---@param mirek_delta number absolute mirek delta
+---@param action "up"|"down"
+---@return { errors: table[], [string]: any }? response json payload in response to the request, nil on error
+---@return string? err error, nil on successful HTTP request but the response may indicate a problem with the request itself.
+function PhilipsHueApi:set_light_color_temp_delta(id, mirek_delta, action)
+  return self:set_light_color_temp_delta_by_device_type(id, mirek_delta, action, HueDeviceTypes.LIGHT)
+end
+
+function PhilipsHueApi:set_grouped_light_color_temp_delta(id, mirek_delta, action)
+  return self:set_light_color_temp_delta_by_device_type(id, mirek_delta, action, GROUPED_LIGHT)
+end
+
+function PhilipsHueApi:set_light_color_temp_delta_by_device_type(id, mirek_delta, action, device_type)
+  if type(mirek_delta) == "number" then
+    local url = string.format("/clip/v2/resource/%s/%s", device_type, id)
+    local payload = json.encode { color_temperature_delta = { action = action, mirek_delta = mirek_delta } }
+    return do_put(self, url, payload)
+  else
+    return nil,
+        string.format("Expected number for color temp mirek delta, received %s", st_utils.stringify_table(mirek_delta, nil, false))
   end
 end
 

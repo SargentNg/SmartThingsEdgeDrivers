@@ -6,6 +6,7 @@ local cluster_base = require "st.zigbee.cluster_base"
 local data_types = require "st.zigbee.data_types"
 local capabilities = require "st.capabilities"
 local preferences = require "preferences"
+local switch_utils = require "switch_utils"
 
 local OnOff = clusters.OnOff
 local Level = clusters.Level
@@ -24,6 +25,12 @@ end
 local function device_added(driver, device, event)
   device:send(cluster_base.write_manufacturer_specific_attribute(device,
     PRIVATE_CLUSTER_ID, PRIVATE_ATTRIBUTE_ID, MFG_CODE, data_types.Uint8, 1)) -- private
+
+  local value = { minimum = 2700, maximum = 6000 }
+  if device:get_model() == "lumi.light.cwacn1" then
+    value.maximum = 6500
+  end
+  switch_utils.emit_event_if_latest_state_missing(device, "main", capabilities.colorTemperature, capabilities.colorTemperature.colorTemperatureRange.NAME, capabilities.colorTemperature.colorTemperatureRange(value))
 end
 
 local function do_configure(self, device)

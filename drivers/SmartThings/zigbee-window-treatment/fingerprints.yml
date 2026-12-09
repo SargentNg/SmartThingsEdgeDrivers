@@ -29,6 +29,11 @@ zigbeeManufacturer:
     manufacturer: LUMI
     model: lumi.curtain.agl001
     deviceProfileName: window-treatment-aqara-curtain-driver-e1
+  - id: "LUMI/lumi.curtain.vagl02"
+    deviceLabel: Roller Shade Controller T1S
+    manufacturer: LUMI
+    model: lumi.curtain.vagl02
+    deviceProfileName: window-treatment-aqara-roller-shade-rotate
   - id: "REXENSE/KG0001"
     deviceLabel: Window Treatment
     manufacturer: REXENSE
@@ -138,6 +143,21 @@ zigbeeManufacturer:
     manufacturer: HOPOsmart
     model: A2230011
     deviceProfileName: window-shade-only
+  - id: "Sombra Shades/WM25/L-Z"
+    deviceLabel: Sombra Shades Window Treatment
+    manufacturer: Sombra Shades
+    model: WM25/L-Z
+    deviceProfileName: window-treatment-battery
+  - id: "Sombra Shades/SS25/L-Z"
+    deviceLabel: Sombra Automated Shades and Blinds
+    manufacturer: Sombra Shades
+    model: SS25/L-Z
+    deviceProfileName: window-treatment-battery
+  - id: "Sombra Shades/SOMBRA/Z-M"
+    deviceLabel: Sombra Automated Shades
+    manufacturer: Sombra Shades
+    model: SOMBRA/Z-M
+    deviceProfileName: window-treatment-powerSource
 
 zigbeeGeneric:
   - id: "genericShade"
